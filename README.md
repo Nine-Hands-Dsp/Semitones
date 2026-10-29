@@ -4,7 +4,7 @@
 
 ![Semitones](docs/screenshot.png)
 
-- Notice EN / FR : `docs/Semitones_Manual_EN-FR_v1.1.0.pdf`
+- Notice EN / FR : `docs/Semitones_Manual_EN-FR_v1.5.1.pdf`
 - Builds prêts à installer : onglet **Actions** > dernier run > artefacts `Semitones-VST3-Windows` / `Semitones-VST3-macOS`
 
 ## Fonctionnement (comme la pédale)
@@ -16,7 +16,7 @@
 | FAV | rappel / sortie de la mémoire FAV | 0,9 s : mémorise le son actuel comme FAV |
 | Footswitch | effet / bypass (bascule à l'appui) | — |
 
-Anneau bleu autour du footswitch (couleur de l'afficheur) avec une lumière à longue traînée floue et halo qui tourne (un tour en 1,6 s) : allumé = effet actif, éteint = bypass, clignotant = réglage du mix. Point bleu au-dessus de MIX dans l'afficheur quand le mode MIX est actif ; états MIX et FAV sur la ligne d'état. Clic droit sur une commande : MIDI learn (switchs à accrochage ou momentanés, pédales d'expression lissées, CC 14 bits, course apprise). Pendant l'attente la ligne d'état affiche « MIDI LEARN: move a control for … », puis 2 s « <commande> = CC n » ; « Clear MIDI » retire l'assignation. Clic droit sur le fond : sous-menu MIDI (Learn de toutes les commandes, Reset MIDI to defaults) et taille de fenêtre (défaut 391 x 493 = minimum ; 125 %, 150 %, 200 %).
+Anneau bleu autour du footswitch (couleur de l'afficheur) avec une lumière à longue traînée floue et halo qui tourne (un tour en 1,6 s) : allumé = effet actif, éteint = bypass, clignotant = réglage du mix. Point bleu au-dessus de MIX dans l'afficheur quand le mode MIX est actif ; états MIX et FAV sur la ligne d'état. Clic droit sur une commande : MIDI learn (switchs à accrochage ou momentanés, pédales d'expression lissées, CC 14 bits, course apprise). Pendant l'attente la ligne d'état affiche « MIDI LEARN: move a control for … », puis 2 s « <commande> = CC n » ; « Clear MIDI » retire l'assignation. Clic droit sur le fond : sous-menu MIDI (Learn de toutes les commandes, Reset MIDI to defaults) et taille de fenêtre (60 % (default) = minimum, 75 %, 100 %).
 
 ## Moteur audio
 
