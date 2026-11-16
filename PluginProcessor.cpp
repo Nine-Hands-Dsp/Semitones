@@ -269,7 +269,7 @@ void SemitonesProcessor::applyContinuous (MidiTarget t, float raw, int)
 
 void SemitonesProcessor::handleMidi (const juce::MidiMessage& m, int samplePos)
 {
-    if (m.isProgramChange()) { pendingProgram.store (m.getProgramChangeNumber()); return; }   // Program Change = presets d'usine
+    if (m.isProgramChange()) return;                // Program Change ignore (menu final)
     if (! m.isController()) return;
     const int cc = m.getControllerNumber();
     const int v = m.getControllerValue();
@@ -447,7 +447,7 @@ juce::String SemitonesProcessor::targetName (MidiTarget t)
 {
     switch (t)
     {
-        case MidiTarget::footswitch: return "Footswitch (on / bypass)";
+        case MidiTarget::footswitch: return "Footswitch (on/bypass)";
         case MidiTarget::fav:        return "FAV";
         case MidiTarget::mixOn:      return "MIX mode";
         case MidiTarget::up:         return "Right arrow (+1 st)";
@@ -502,6 +502,7 @@ void SemitonesProcessor::setStateInformation (const void* data, int size)
         {
             midiCC[(size_t) i].store ((int) extra.getProperty ("cc" + juce::String (i), -1));
             momentary[(size_t) i].store ((bool) extra.getProperty ("mom" + juce::String (i), i == (int) MidiTarget::fav));
+        momentary[(size_t) MidiTarget::footswitch].store (false);      // footswitch MIDI : 127 = on / 0 = off (menu final)
             courseMin[(size_t) i].store ((float) extra.getProperty ("cmin" + juce::String (i), 1.0f));
             courseMax[(size_t) i].store ((float) extra.getProperty ("cmax" + juce::String (i), 0.0f));
         }

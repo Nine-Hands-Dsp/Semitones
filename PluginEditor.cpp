@@ -842,21 +842,24 @@ juce::PopupMenu SemitonesEditor::buildMenu (Hit h)
     juce::PopupMenu factory;
     const auto& list = SemitonesProcessor::factoryPresets();
     for (int i = 0; i < (int) list.size(); ++i)
-        factory.addItem (100 + i, juce::String (i + 1) + ". " + list[(size_t) i].name, true, proc.currentPreset == i);
+        NineHandsMenu::addItem (factory, 100 + i, juce::String (i + 1) + ". " + list[(size_t) i].name, NineHandsMenu::icoDot, true, proc.currentPreset == i);
     m.addSubMenu ("Factory presets", factory);
     m.addSeparator();
 
     juce::PopupMenu midi;
     midi.addSectionHeader ("MIDI Learn");
-    for (int i = 0; i < (int) MidiTarget::count; ++i)
-        midi.addItem (1000 + i, "Learn: " + SemitonesProcessor::targetName ((MidiTarget) i) + "  (" + ccText ((MidiTarget) i) + ")", true, lt == i);
+    for (int i = 1; i <= (int) MidiTarget::count; ++i)                          // Bypass (footswitch) en dernier
+    {
+        const int t = i % (int) MidiTarget::count;
+        const juce::String name = t == (int) MidiTarget::footswitch ? juce::String ("Bypass")
+                                : t == (int) MidiTarget::fav ? juce::String ("Fav") : t == (int) MidiTarget::mixOn ? juce::String ("Mix mode")
+                                : SemitonesProcessor::targetName ((MidiTarget) t);
+        NineHandsMenu::addItem (midi, 1000 + t, "Learn: " + name + " (" + ccText ((MidiTarget) t) + ")",
+                                t == (int) MidiTarget::footswitch ? NineHandsMenu::icoSwitch : NineHandsMenu::icoMidi, true, lt == t);
+    }
     midi.addSeparator();
     midi.addItem (1200, "Cancel MIDI learn", lt >= 0);
     midi.addItem (1201, "Clear all MIDI assignments");
-    midi.addSeparator();
-    NineHandsWindow::addMidiFootswitchMode (midi, ! proc.momentary[(size_t) MidiTarget::footswitch].load());
-    midi.addSeparator();
-    NineHandsWindow::addProgramChangeInfo (midi);
     m.addSubMenu ("MIDI", midi);
     m.addSeparator();
 
