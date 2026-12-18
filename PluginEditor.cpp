@@ -317,6 +317,7 @@ void SemitonesEditor::drawSprite (juce::Graphics& g, const std::string& name, fl
         if (! sp->img.isValid()) return;
         g.setOpacity (juce::jlimit (0.0f, 1.0f, opacity));
         g.drawImage (sp->img, sp->r * scale(), juce::RectanglePlacement::stretchToFit);
+        g.setOpacity (1.0f);      // l'opacité ne déborde pas sur les dessins suivants
     }
 }
 
