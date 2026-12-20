@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Semitones VERSION 2.2.1 LANGUAGES C CXX)
+project(Semitones VERSION 2.2.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,7 +25,7 @@ else()
 endif()
 
 juce_add_plugin(Semitones
-    COMPANY_NAME "NINE HANDS | DSP"
+    COMPANY_NAME "Nine Hands DSP"
     COMPANY_WEBSITE "https://github.com/Nine-Hands-Dsp"
     PLUGIN_MANUFACTURER_CODE Stwg
     PLUGIN_CODE Smtn
