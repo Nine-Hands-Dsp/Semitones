@@ -96,76 +96,15 @@ int main (int argc, char** argv)
             proc.flushMidiQueue();
             okHost += matches (list[(size_t) i]) ? 1 : 0;
         }
-        juce::ComboBox* box = nullptr;
-        for (auto* c : e->getChildren())
-            if (auto* cb = dynamic_cast<juce::ComboBox*> (c)) box = cb;
         for (int i = (int) list.size() - 1; i >= 0; --i)
         {
             setP (proc, ParamID::fav, 1.0f);                         // even from FAV
-            dynamic_cast<PresetBox*> (box)->pick (i + 1);
+            e->handleMenu (100 + i);                                 // same path as a click in the preset menu
             okBox += matches (list[(size_t) i]) ? 1 : 0;
             e->settleForSnapshot();                                  // display sync keeps the choice
-            if (box->getSelectedId() != i + 1) printf ("preset %d: box shows %d\n", i + 1, box->getSelectedId());
+            if (proc.presetLine() != list[(size_t) i].name) printf ("preset %d: bar shows %s\n", i + 1, proc.presetLine().toRawUTF8());
         }
-        // real mouse path: the popup result is delivered asynchronously by JUCE,
-        // while the editor timer keeps running
-        {
-            int okAsync = 0;
-            for (int i = 0; i < (int) list.size(); ++i)
-            {
-                const int start = (i + 7) % (int) list.size();
-                proc.applyPreset (start);
-                e->settleForSnapshot();
-                // what the menu does when it closes on item i (callback of showPopup)
-                e->settleForSnapshot();
-                dynamic_cast<PresetBox*> (box)->pick (i + 1);
-                e->settleForSnapshot();                                     // editor timer ticks
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
-                if (box->getSelectedId() != i + 1) printf ("  box shows %d instead of %d\n", box->getSelectedId(), i + 1);
-                okAsync += matches (list[(size_t) i]) ? 1 : 0;
-            }
-            printf ("presets (mouse path): %d/%d\n", okAsync, (int) list.size());
-        }
-        int headings = 0;
-        auto* menu = box->getRootMenu();
-        for (juce::PopupMenu::MenuItemIterator it (*menu); it.next();)
-            if (it.getItem().isSectionHeader) ++headings;
-        // picture of the preset menu, drawn with the plug-in's own look and feel
-        {
-            auto& lf = e->getLookAndFeel();
-            const int w = 300, itemH = 24, headH = 26;
-            int h = 8;
-            for (juce::PopupMenu::MenuItemIterator it (*menu); it.next();)
-                h += it.getItem().isSectionHeader ? headH : itemH;
-            juce::Image img (juce::Image::ARGB, w * 2, h * 2, true);
-            juce::Graphics g (img);
-            g.addTransform (juce::AffineTransform::scale (2.0f));
-            lf.drawPopupMenuBackground (g, w, h);
-            int y = 4;
-            const int sel = 10;
-            for (juce::PopupMenu::MenuItemIterator it (*menu); it.next();)
-            {
-                const auto& item = it.getItem();
-                if (item.isSectionHeader)
-                {
-                    lf.drawPopupMenuSectionHeader (g, { 0, y, w, headH }, item.text);
-                    y += headH;
-                }
-                else
-                {
-                    lf.drawPopupMenuItem (g, { 0, y, w, itemH }, false, true, item.itemID == sel + 2, item.itemID == sel,
-                                          false, item.text, {}, nullptr, nullptr);
-                    y += itemH;
-                }
-            }
-            juce::File f = outDir.getChildFile ("ui_preset_menu.png");
-            f.deleteFile();
-            juce::FileOutputStream os (f);
-            juce::PNGImageFormat().writeImageToStream (img, os);
-            printf ("menu picture %dx%d\n", img.getWidth(), img.getHeight());
-        }
-        printf ("presets: host %d/%d  menu %d/%d  headings %d  editable %d\n", okHost, (int) list.size(), okBox, (int) list.size(),
-                headings, (int) box->isTextEditable());
+        printf ("presets: host %d/%d  menu %d/%d\n", okHost, (int) list.size(), okBox, (int) list.size());
     }
     // menu clic droit (design Octopus, NineHandsMenu.h) : rendu hors ecran avec le meme LookAndFeel que le plugin
     {

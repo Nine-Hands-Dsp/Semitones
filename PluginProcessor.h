@@ -3,6 +3,7 @@
 #include "PitchShifter.h"
 #include <atomic>
 #include <array>
+#include "NineHandsPresets.h"
 
 // ============================================================================
 // Semitones (NINE HANDS | DSP)
@@ -102,9 +103,14 @@ public:
     static bool isContinuous (MidiTarget t) { return t == MidiTarget::semitones || t == MidiTarget::mix; }
 
     static const std::vector<FactoryPreset>& factoryPresets();
-    int currentPreset = 0;
+    int currentPreset = 0;                       // factory preset shown last
+
+    // presets of the chosen folder (NineHandsPresets.h)
+    NineHandsPresets::Library presets { JucePlugin_Name, [this] (juce::XmlElement& x) { writePreset (x); }, [this] (const juce::XmlElement& x) { readPreset (x); }, [this] { folderPresetChosen(); } };
+    juce::String presetLine() const;             // name in the preset bar, never empty
+    int presetIndex() const;                     // 0.. factory, NineHandsPresets::userIndex = folder, editedIndex = changed since
     std::atomic<int> pendingProgram { -1 };      // Program Change recu (thread audio), applique par le timer
-    std::atomic<int> uiSizeIdx { -1 };           // taille choisie au menu pour ce projet (0..2), -1 = taille par defaut choisie
+    std::atomic<int> uiSizeIdx { -1 };           // taille choisie au menu de cette instance (0..2), -1 = taille par defaut choisie
     std::atomic<int> glowPct { 100 };            // light halos (footswitch ring): 25 / 50 / 75 / 100 %
 
     // read-outs for the editor
@@ -113,6 +119,13 @@ public:
     void flushMidiQueue() { timerCallback(); }   // message thread
 
 private:
+    void writePreset (juce::XmlElement&) const;
+    void readPreset (const juce::XmlElement&);
+    void folderPresetChosen();
+    void followPreset();                         // pitch and mix set by hand: the matching factory preset is the current one
+    int  matchingPreset (const Effective&) const;
+    bool onFolder() const { return presets.lastLoaded() >= NineHandsPresets::userIndex; }
+    FactoryPreset folderRef { "", 0, false, 50.0f };      // settings of the folder preset, to know whether it was changed
     void timerCallback() override;             // flushes the MIDI -> parameter queue
     void handleMidi (const juce::MidiMessage& m, int samplePos);
     void applyContinuous (MidiTarget t, float raw01, int samplePos);

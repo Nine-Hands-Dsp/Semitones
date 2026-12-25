@@ -1,6 +1,5 @@
 #include "PluginEditor.h"
 #include "BinaryData.h"
-#include "WigaWindowSize.h"
 
 namespace
 {
@@ -121,13 +120,7 @@ namespace
 
 // ============================================================================
 // Look and feel (preset menu / pop-up menus)
-SemitonesLook::SemitonesLook()
-{
-    setColour (juce::ComboBox::textColourId, juce::Colour (0xffe1e6ec));
-    setColour (juce::ComboBox::backgroundColourId, juce::Colours::transparentBlack);
-    setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
-    setColour (juce::ComboBox::arrowColourId, kInkDim);
-}
+SemitonesLook::SemitonesLook() = default;
 
 juce::Font SemitonesLook::uiFont (float h) const
 {
@@ -136,106 +129,45 @@ juce::Font SemitonesLook::uiFont (float h) const
     return juce::Font (juce::FontOptions().withPointHeight (h));
 }
 
-void SemitonesLook::drawComboBox (juce::Graphics& g, int w, int h, bool down, int, int, int, int, juce::ComboBox& box)
-{
-    // the black slot is milled in the pedal (background): only the chevron is drawn here
-    const float u = (float) h / 40.0f;                                   // slot = 40 units high
-    const float cx = (float) w - 17.0f * u, cy = (float) h * 0.5f;
-    juce::Path p;
-    p.startNewSubPath (cx - 5.0f * u, cy - 2.5f * u);
-    p.lineTo (cx, cy + 2.5f * u);
-    p.lineTo (cx + 5.0f * u, cy - 2.5f * u);
-    const bool hot = box.isMouseOver (true) || down;
-    g.setColour (hot ? juce::Colours::white : juce::Colour (0xffe1e6ec));
-    g.strokePath (p, juce::PathStrokeType (2.2f * u, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-}
-
-juce::Font SemitonesLook::getComboBoxFont (juce::ComboBox& b) { return uiFont ((float) b.getHeight() * 0.575f); }   // 23 units in the 40-unit slot
-
-void SemitonesLook::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
-{
-    const int side = juce::roundToInt ((float) box.getHeight() * 0.75f);      // keeps the text centred, clear of the chevron
-    label.setBounds (side, 0, box.getWidth() - 2 * side, box.getHeight());
-    label.setInterceptsMouseClicks (false, false);
-    label.setEditable (false, false, false);
-    label.setFont (getComboBoxFont (box));
-    label.setJustificationType (juce::Justification::centred);
-    label.setMinimumHorizontalScale (0.72f);
-}
-
 // ============================================================================
-void PresetBox::showPopup()
+int PresetBar::zoneAt (float x) const
 {
-    if (! isEnabled() || menuLnf == nullptr)
-        return;
-    const int sel = getSelectedId();
-    juce::PopupMenu menu;
-    menu.setLookAndFeel (menuLnf);
-    NineHandsMenu::addHeader (menu, menuLnf->f, NineHandsMenu::icoPreset, kAccent, "Presets",
-                              sel > 0 ? getText() : juce::String ("Custom"));
-    for (juce::PopupMenu::MenuItemIterator it (*getRootMenu(), false); it.next();)
+    const float a = arrowW * (float) getHeight();
+    return x < a ? 1 : x > (float) getWidth() - a ? 3 : 2;
+}
+
+void PresetBar::paint (juce::Graphics& g)
+{
+    // the black slot is milled in the pedal (background): arrows and name only
+    const float u = (float) getHeight() / 40.0f, cy = (float) getHeight() * 0.5f, a = arrowW * (float) getHeight();
+    const juce::Colour ink (0xffe1e6ec);
+    auto arrow = [&] (float cx, float dir, bool hot)
     {
-        const auto& item = it.getItem();
-        if (item.isSectionHeader) menu.addSectionHeader (item.text);
-        else if (item.isSeparator) menu.addSeparator();
-        else if (item.itemID != 0) menu.addItem (item.itemID, item.text, true, item.itemID == sel);
-    }
-    // the preset menu stays under its bar (rule of the skills); the other menus open at the click
-    auto options = juce::PopupMenu::Options().withTargetComponent (this)
-                                             .withMinimumWidth (getWidth())
-                                             .withMaximumNumColumns (1)
-                                             .withPreferredPopupDirection (juce::PopupMenu::Options::PopupDirection::downwards)
-                                             .withStandardItemHeight (30);
-    juce::Component::SafePointer<PresetBox> safe (this);
-    menu.showMenuAsync (options, [safe] (int result)
-    {
-        if (safe == nullptr)
-            return;
-        safe->hidePopup();
-        if (result > 0 && result != 9001)
-            safe->pick (result);
-    });
+        juce::Path p;
+        p.addTriangle (cx + dir * 5.5f * u, cy, cx - dir * 4.5f * u, cy - 5.5f * u, cx - dir * 4.5f * u, cy + 5.5f * u);
+        g.setColour (ink.withAlpha (hot ? 1.0f : 0.6f));
+        g.fillPath (p);
+    };
+    arrow (a * 0.5f, -1.0f, hover == 1);
+    arrow ((float) getWidth() - a * 0.5f, 1.0f, hover == 3);
+    g.setFont (look.uiFont (23.0f * u));                        // Poppins Medium 23 units: status line and preset name alike
+    g.setColour (status.isNotEmpty() ? statusColour : ink.withAlpha (hover == 2 ? 1.0f : 0.94f));
+    g.drawFittedText (status.isNotEmpty() ? status : text, getLocalBounds().toFloat().reduced (a, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.6f);
 }
 
-void PresetBox::setStatus (const juce::String& text, juce::Colour colour, juce::Typeface::Ptr typeface)
+void PresetBar::mouseDown (const juce::MouseEvent& ev)
 {
-    if (text == status && colour == statusColour)
-        return;
-    const bool was = status.isNotEmpty();
-    status = text;
-    statusColour = colour;
-    statusFace = typeface;
-    if (was != status.isNotEmpty())   // never both texts at once: the preset name is hidden while the status shows
-        setColour (juce::ComboBox::textColourId, status.isNotEmpty() ? juce::Colours::transparentBlack : juce::Colour (0xffe1e6ec));
-    repaint();
+    if (ev.mods.isPopupMenu()) { if (onRightClick != nullptr) onRightClick(); return; }
+    if (showsStatus() && onStatusClick != nullptr) onStatusClick();   // the preset name comes back and the click acts at once
+    const int z = zoneAt (ev.position.x);
+    if (z == 2) { if (onMenu != nullptr) onMenu(); }
+    else if (onStep != nullptr) onStep (z == 1 ? -1 : 1);
 }
 
-void PresetBox::paintOverChildren (juce::Graphics& g)
+void PresetBar::mouseMove (const juce::MouseEvent& ev)
 {
-    if (status.isEmpty())
-        return;
-    juce::Graphics::ScopedSaveState ss (g);
-    const float h = (float) getHeight();
-    const float fh = h * 0.575f;                                   // Poppins Medium 23 units, like the preset name
-    g.setFont (statusFace != nullptr ? juce::Font (juce::FontOptions (statusFace).withPointHeight (fh))
-                                     : juce::Font (juce::FontOptions().withPointHeight (fh)));
-    g.setColour (statusColour);
-    const int side = juce::roundToInt (h * 0.5f);
-    g.drawFittedText (status, side, 0, getWidth() - 2 * side, getHeight(), juce::Justification::centred, 1, 0.6f);
-}
-
-void PresetBox::mouseDown (const juce::MouseEvent& e)
-{
-    if (status.isNotEmpty() && onStatusClick != nullptr)
-        onStatusClick();                                           // a click brings the preset bar back
-    juce::ComboBox::mouseDown (e);
-}
-
-void PresetBox::pick (int itemId)
-{
-    setSelectedId (itemId, juce::dontSendNotification);
-    if (onPick != nullptr)
-        onPick (itemId);
+    setHover (zoneAt (ev.position.x));
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 
 // ============================================================================
@@ -248,7 +180,6 @@ SemitonesEditor::SemitonesEditor (SemitonesProcessor& p)
     setLookAndFeel (&look);
     menuLnf.f = { juce::Typeface::createSystemTypefaceFor (BinaryData::PoppinsRegular_ttf, BinaryData::PoppinsRegular_ttfSize), face,
                   juce::Typeface::createSystemTypefaceFor (BinaryData::PoppinsBold_ttf, BinaryData::PoppinsBold_ttfSize) };
-    presetBox.menuLnf = &menuLnf;
 
     bgImage = loadPng ("background_png");
     buildTexts();
@@ -264,50 +195,19 @@ SemitonesEditor::SemitonesEditor (SemitonesProcessor& p)
     for (char c = 'a'; c <= 'g'; ++c) segNames.push_back (std::string ("seg_u_") + c);
     segNames.push_back ("seg_mix");   // MIX indicator dot, in the display
 
-    // preset menu
-    // grouped list: section headers are titles only (not selectable), every
-    // preset item is selectable; the box itself is never an editable text field
-    const auto& presets = SemitonesProcessor::factoryPresets();
-    for (int i = 0; i < (int) presets.size(); ++i)
-    {
-        const auto& p = presets[(size_t) i];
-        const auto& prev = presets[(size_t) juce::jmax (0, i - 1)];
-        auto group = [] (const FactoryPreset& fp)
-        {
-            if (fp.semis == 0) return 0;
-            if (fp.semis < 0 && ! fp.mixOn) return 1;
-            if (fp.semis < 0) return 2;
-            if (! fp.mixOn && fp.semis < 12) return 3;
-            return 4;
-        };
-        static const char* titles[] = { "Standard", "Tune Down", "Blend Below (MIX)", "Capo Up", "Harmonies / Octave Up" };
-        if (i == 0 || group (p) != group (prev))
-            presetBox.addSectionHeading (titles[group (p)]);
-        presetBox.addItem (p.name, i + 1);
-    }
-    presetBox.setEditableText (false);
-    presetBox.setTextWhenNothingSelected ("Custom");
-    presetBox.setTextWhenNoChoicesAvailable ("Custom");
-    presetBox.setWantsKeyboardFocus (false);
-    presetBox.setMouseClickGrabsKeyboardFocus (false);
-    presetBox.setScrollWheelEnabled (false);
-    presetBox.setTooltip ("Factory Presets");
-    presetBox.onPick = [this] (int id)
-    {
-        lastPresetPickMs = nowMs();
-        proc.applyPreset (id - 1);         // immediate: parameters are set right now
-        syncPresetBox();
-        timerCallback();                   // display / status / ring follow at once
-    };
-    presetBox.onStatusClick = [this]
+    // preset bar: arrows (factory presets, then those of the folder) and menu
+    presetBar.onMenu = [this] { showPresetMenu(); };
+    presetBar.onStep = [this] (int d) { stepPreset (d); };
+    presetBar.onRightClick = [this] { showMenu (Hit::background); };
+    presetBar.onStatusClick = [this]
     {
         statusUntil = 0;
         learnLineUntil = 0;
         hoverSince = nowMs();
-        presetBox.setStatus ({}, kStatus, face);
+        presetBar.setStatus ({}, kStatus);
     };
-    addAndMakeVisible (presetBox);
-    syncPresetBox();
+    presetBar.setText (proc.presetLine());
+    addAndMakeVisible (presetBar);
 
     setResizable (true, true);                  // coin de redimensionnement, proportions fixes, jusqu'a 150 %
     // default size = minimum size (simple pedal format, like Echoflex / Holyverb)
@@ -509,7 +409,7 @@ void SemitonesEditor::resized()
 {
     // never setSize() here (Windows scaling loops) - the constrainer does the job
     const float s = scale();
-    presetBox.setBounds (juce::Rectangle<float> (Layout::presetBox.x * s, Layout::presetBox.y * s, Layout::presetBox.w * s, Layout::presetBox.h * s).toNearestInt());
+    presetBar.setBounds (juce::Rectangle<float> (Layout::presetBox.x * s, Layout::presetBox.y * s, Layout::presetBox.w * s, Layout::presetBox.h * s).toNearestInt());
     resizeSettle = 4;
 }
 
@@ -600,30 +500,49 @@ void SemitonesEditor::askRepaint (juce::Rectangle<int> r)
     repaint (r);
 }
 
-void SemitonesEditor::syncPresetBox()
+void SemitonesEditor::say (const juce::String& s)
 {
-    if (presetBox.isPopupActive())
-        return;                            // never touch the box while its menu is open
-    const auto e = proc.getEffective();
+    learnLine = s;
+    learnLineUntil = nowMs() + 2000.0;
+}
+
+void SemitonesEditor::stepPreset (int delta)
+{
+    lastPresetPickMs = nowMs();
+    userPresets.step (delta, proc.presetIndex(), (int) SemitonesProcessor::factoryPresets().size(), [this] (int i) { proc.applyPreset (i); });
+    timerCallback();                       // display / status / ring follow at once
+}
+
+// grouped list: section headers are titles only (not selectable)
+void SemitonesEditor::addFactoryItems (juce::PopupMenu& m, bool sections) const
+{
     const auto& list = SemitonesProcessor::factoryPresets();
-    int id = 0;
-    const int cur = proc.currentPreset;
-    auto matches = [&] (const FactoryPreset& p)
+    const int cur = proc.presetIndex();
+    auto group = [] (const FactoryPreset& fp)
     {
-        return ! e.fav && p.semis == e.semis && p.mixOn == e.mixOn && (! p.mixOn || std::abs (p.mix - e.mix) < 0.5f);
+        if (fp.semis == 0) return 0;
+        if (fp.semis < 0) return fp.mixOn ? 2 : 1;
+        return ! fp.mixOn && fp.semis < 12 ? 3 : 4;
     };
-    if (cur >= 0 && cur < (int) list.size() && matches (list[(size_t) cur])) id = cur + 1;
-    else
-        for (int i = 0; i < (int) list.size(); ++i)
-            if (matches (list[(size_t) i])) { id = i + 1; break; }
-    if (id == 0)
+    static const char* titles[] = { "Standard", "Tune Down", "Blend Below (MIX)", "Capo Up", "Harmonies / Octave Up" };
+    for (int i = 0; i < (int) list.size(); ++i)
     {
-        // "Custom" at full brightness (the stock "nothing selected" text is drawn at half alpha)
-        if (presetBox.getSelectedId() != 0 || presetBox.getText() != "Custom")
-            presetBox.setText ("Custom", juce::dontSendNotification);
+        const auto& p = list[(size_t) i];
+        if (sections && (i == 0 || group (p) != group (list[(size_t) i - 1]))) m.addSectionHeader (titles[group (p)]);
+        NineHandsMenu::addItem (m, 100 + i, (sections ? juce::String() : juce::String (i + 1) + ". ") + p.name, NineHandsMenu::icoDot, true, cur == i);
     }
-    else if (presetBox.getSelectedId() != id)
-        presetBox.setSelectedId (id, juce::dontSendNotification);
+}
+
+void SemitonesEditor::showPresetMenu()
+{
+    juce::PopupMenu m;
+    m.setLookAndFeel (&menuLnf);
+    NineHandsMenu::addHeader (m, menuLnf.f, NineHandsMenu::icoPreset, kAccent, "Presets", proc.presetLine());
+    addFactoryItems (m, true);
+    m.addSeparator();
+    userPresets.add (m, proc.presetIndex());
+    juce::Component::SafePointer<SemitonesEditor> safe (this);
+    m.showMenuAsync (NineHandsWindow::centredOn (m, menuLnf, presetBar.getScreenBounds()), [safe] (int r) { if (safe != nullptr) safe->handleMenu (r); });
 }
 
 // ---------------------------------------------------------------- timer (30 Hz)
@@ -632,6 +551,8 @@ void SemitonesEditor::timerCallback()
     const double t = nowMs();
     blinkPhase = t / 250.0;          // 4 Hz flashing
     hostLock.track (*this);
+    sizeKeeper.tick (*this, getHeight(), [this] { return juce::roundToInt (Layout::defaultH * kSizeFactors[NineHandsWindow::openIndex (JucePlugin_Name, proc.uiSizeIdx.load(), kNumSizes)]); },
+                     [this] (int h) { setWindowFactor ((float) h / (float) Layout::defaultH); });
     if (t - lastGlowReadMs > 3000.0)  // Glow intensity : commun a toutes les fenetres (jamais dans paint)
     {
         lastGlowReadMs = t;
@@ -732,8 +653,9 @@ void SemitonesEditor::timerCallback()
     {
         const juce::String key = juce::String (e.semis) + "|" + juce::String ((int) e.mixOn) + "|" + juce::String ((int) std::lround (e.mix))
                                + "|" + juce::String ((int) e.fav) + "|" + juce::String ((int) e.on) + "|" + juce::String ((int) mixAdjust);
-        const bool presetChanged = proc.currentPreset != seenPreset || t - lastPresetPickMs < 250.0;
-        seenPreset = proc.currentPreset;
+        const auto line = proc.presetLine();
+        const bool presetChanged = (line != seenLine && ! line.endsWith ("*")) || t - lastPresetPickMs < 250.0;
+        seenLine = line;
         if (key != statusKey)
         {
             if (statusPrimed && ! presetChanged) statusUntil = t + 2500.0;
@@ -748,10 +670,10 @@ void SemitonesEditor::timerCallback()
         if (status != drawnStatus)
         {
             drawnStatus = status;
-            presetBox.setStatus (status, kStatus, face);
+            presetBar.setStatus (status, kStatus);
         }
     }
-    syncPresetBox();
+    presetBar.setText (proc.presetLine());
 }
 
 // ---------------------------------------------------------------- actions
@@ -864,7 +786,7 @@ juce::PopupMenu SemitonesEditor::buildMenu (Hit h)
     auto ccText = [this] (MidiTarget t)
     {
         const int cc = proc.midiCC[(size_t) t].load();
-        return cc >= 0 ? "CC " + juce::String (cc) : juce::String ("not assigned");
+        return cc >= 0 ? "CC " + juce::String (cc) : juce::String ("Not Assigned");
     };
     MidiTarget target = MidiTarget::count;
     switch (h)
@@ -889,12 +811,11 @@ juce::PopupMenu SemitonesEditor::buildMenu (Hit h)
         return m;
     }
 
-    NineHandsMenu::addHeader (m, menuLnf.f, NineHandsMenu::icoPedal, kAccent, "Semitones", juce::String ("Pitch shifter  v") + JucePlugin_VersionString);
+    NineHandsMenu::addHeader (m, menuLnf.f, NineHandsMenu::icoPedal, kAccent, "Semitones", juce::String ("Pitch Shifter  v") + JucePlugin_VersionString);
     juce::PopupMenu factory;
-    const auto& list = SemitonesProcessor::factoryPresets();
-    for (int i = 0; i < (int) list.size(); ++i)
-        NineHandsMenu::addItem (factory, 100 + i, juce::String (i + 1) + ". " + list[(size_t) i].name, NineHandsMenu::icoDot, true, proc.currentPreset == i);
+    addFactoryItems (factory, false);
     m.addSubMenu ("Factory Presets", factory);
+    userPresets.add (m, proc.presetIndex());
     m.addSeparator();
 
     juce::PopupMenu midi;
@@ -926,27 +847,29 @@ void SemitonesEditor::showMenu (Hit h)
     auto m = buildMenu (h);
     juce::Component::SafePointer<SemitonesEditor> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),          // opens where the user clicks
-        [safe] (int r)
-        {
-            if (safe == nullptr || r <= 0 || r == 9001) return;
-            auto& pr = safe->proc;
-            int inst = pr.uiSizeIdx.load();
-            const int sz = NineHandsWindow::handleSize (r, JucePlugin_Name, kNumSizes, inst);
-            if (sz >= 0) { pr.uiSizeIdx = inst; safe->setWindowFactor (kSizeFactors[sz]); return; }
-            if (const int pc = NineHandsWindow::handleGlow (r, JucePlugin_Name)) { pr.glowPct.store (pc); safe->repaint(); return; }
-            const int n = (int) MidiTarget::count;
-            if (r == NineHandsWindow::idLatch || r == NineHandsWindow::idMomentary)
-                pr.momentary[(size_t) MidiTarget::footswitch].store (r == NineHandsWindow::idMomentary);
-            else if (r >= 100 && r < 100 + (int) SemitonesProcessor::factoryPresets().size())
-            {
-                pr.applyPreset (r - 100);
-                safe->syncPresetBox();
-            }
-            else if (r >= 1000 && r < 1000 + n) pr.learnTarget.store (pr.learnTarget.load() == r - 1000 ? -1 : r - 1000);   // re-cliquer annule
-            else if (r >= 1100 && r < 1100 + n) pr.clearMidi ((MidiTarget) (r - 1100));
-            else if (r == 1200) pr.learnTarget.store (-1);
-            else if (r == 1201) { pr.learnTarget.store (-1); pr.resetMidiMap(); }
-        });
+        [safe] (int r) { if (safe != nullptr) safe->handleMenu (r); });
+}
+
+void SemitonesEditor::handleMenu (int r)
+{
+    if (r <= 0 || r == 9001 || userPresets.handle (r)) return;
+    int inst = proc.uiSizeIdx.load();
+    const int sz = NineHandsWindow::handleSize (r, JucePlugin_Name, kNumSizes, inst);
+    if (sz >= 0) { proc.uiSizeIdx = inst; setWindowFactor (kSizeFactors[sz]); return; }
+    if (const int pc = NineHandsWindow::handleGlow (r, JucePlugin_Name)) { proc.glowPct.store (pc); repaint(); say ("Glow  " + juce::String (pc) + " %"); return; }
+    const int n = (int) MidiTarget::count;
+    if (r == NineHandsWindow::idLatch || r == NineHandsWindow::idMomentary)
+        proc.momentary[(size_t) MidiTarget::footswitch].store (r == NineHandsWindow::idMomentary);
+    else if (r >= 100 && r < 100 + (int) SemitonesProcessor::factoryPresets().size())
+    {
+        lastPresetPickMs = nowMs();
+        proc.applyPreset (r - 100);
+        timerCallback();                   // display / status / ring follow at once
+    }
+    else if (r >= 1000 && r < 1000 + n) proc.learnTarget.store (proc.learnTarget.load() == r - 1000 ? -1 : r - 1000);   // re-cliquer annule
+    else if (r >= 1100 && r < 1100 + n) proc.clearMidi ((MidiTarget) (r - 1100));
+    else if (r == 1200) proc.learnTarget.store (-1);
+    else if (r == 1201) { proc.learnTarget.store (-1); proc.resetMidiMap(); }
 }
 
 // ---------------------------------------------------------------- offline rendering

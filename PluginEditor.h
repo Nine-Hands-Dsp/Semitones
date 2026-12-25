@@ -14,32 +14,35 @@ public:
     SemitonesLook();
     void setTypeface (juce::Typeface::Ptr t) { face = t; }
     juce::Font uiFont (float h) const;
-    void drawComboBox (juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
-    juce::Font getComboBoxFont (juce::ComboBox&) override;
-    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
 private:
     juce::Typeface::Ptr face;
 };
 
-/** Preset menu: the chosen preset is applied immediately (synchronously) when
-    the menu closes. Octopus-style menu (NineHandsMenu), opened under the bar. */
-class PresetBox : public juce::ComboBox
+/** Preset bar, in the milled slot: previous / name (click = menu) / next, always shown. */
+class PresetBar : public juce::Component
 {
 public:
-    std::function<void (int)> onPick;
-    NineHandsMenu::MenuLnf* menuLnf = nullptr;
-    void showPopup() override;
-    void pick (int itemId);
-    /** Status line shown in place of the preset name while a setting moves (empty = preset name). */
-    void setStatus (const juce::String& text, juce::Colour colour, juce::Typeface::Ptr typeface);
+    explicit PresetBar (const SemitonesLook& l) : look (l) { setRepaintsOnMouseActivity (false); }
+    std::function<void()> onMenu, onRightClick;
+    std::function<void (int)> onStep;
+    void setText (const juce::String& t) { if (t != text) { text = t; repaint(); } }
+    const juce::String& getText() const { return text; }
+    /** Status line between the arrows while a setting moves (empty = preset name). */
+    void setStatus (const juce::String& t, juce::Colour c) { if (t != status || c != statusColour) { status = t; statusColour = c; repaint(); } }
     std::function<void()> onStatusClick;
     bool showsStatus() const { return status.isNotEmpty(); }
-    void paintOverChildren (juce::Graphics&) override;
+    static constexpr float arrowW = 34.0f / 40.0f;        // width of an arrow zone / height of the slot
+    void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override { setHover (0); }
 private:
-    juce::String status;
+    int zoneAt (float x) const;
+    void setHover (int z) { if (z != hover) { hover = z; repaint(); } }
+    const SemitonesLook& look;
+    juce::String text, status;
     juce::Colour statusColour;
-    juce::Typeface::Ptr statusFace;
+    int hover = 0;                                        // 1 previous, 2 name, 3 next
 };
 
 class SemitonesEditor : public juce::AudioProcessorEditor,
@@ -84,6 +87,7 @@ private:
     void showMenu (Hit h);
 public:
     juce::PopupMenu buildContextMenu (int learnIdx = -1);   // menu clic droit (aussi pour l'outil de controle des menus)
+    void handleMenu (int result);
 private:
     juce::PopupMenu buildMenu (Hit h);
     juce::String statusText() const;
@@ -94,19 +98,23 @@ private:
     void askRepaint (juce::Rectangle<int> r);
     void useSoftwareRenderer();
     void rebuildCache();
-    void syncPresetBox();
+    void showPresetMenu();
+    void addFactoryItems (juce::PopupMenu&, bool sections) const;
+    void stepPreset (int delta);
+    void say (const juce::String&);                         // short message in the display's status line
 
     SemitonesProcessor& proc;
     SemitonesLook look;
     NineHandsMenu::MenuLnf menuLnf;
     NineHandsWindow::HostLock hostLock;    // fenetre du DAW : jamais sous 60 %, jamais au-dela de 150 %
+    NineHandsWindow::SizeKeeper sizeKeeper;
+    NineHandsPresets::Menus userPresets { proc.presets, *this, [this] (const juce::String& s) { say (s); } };
     double lastGlowReadMs = 0.0;
     void setWindowFactor (float f);
     juce::Typeface::Ptr face;
     struct TextPath { juce::Path path; float depth; };    // vector texts of the mockup (units), debossed in the cache
     std::vector<TextPath> texts;
-    PresetBox presetBox;
-    double lastPresetPickMs = 0;
+    PresetBar presetBar { look };
 
     juce::Image bgImage, bgCache;
     float cacheScale = 0.0f;
@@ -133,7 +141,8 @@ private:
     // preset bar / status line (same slot): the status replaces the preset name ~2.5 s after the last move
     juce::String statusKey;
     double statusUntil = 0;
-    int seenPreset = -1;
+    juce::String seenLine;
+    double lastPresetPickMs = 0;                          // preset just picked: its name, not the status line
     bool statusPrimed = false;
     // MIDI Learn: "<control> = CC n" shown for 2 s in the status line once learned
     juce::String learnLine;

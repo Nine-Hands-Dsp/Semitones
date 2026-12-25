@@ -338,6 +338,7 @@ void SemitonesProcessor::timerCallback()
     }
     const int pp = pendingPreset.exchange (-1);
     if (pp >= 0) applyPreset (pp);
+    followPreset();
     if (pendingFavExit.exchange (false) && pFav->load() > 0.5f)
         exitFavKeeping();
     const int d = pendingSemiDelta.exchange (0);
@@ -407,6 +408,68 @@ void SemitonesProcessor::applyPreset (int index)
     setParam (ParamID::semitones, (float) p.semis);
     setParam (ParamID::mixOn, p.mixOn ? 1.0f : 0.0f);
     setParam (ParamID::mix, p.mix);
+    presets.noteFactory (index);
+}
+
+// ---------------------------------------------------------------- presets of the folder: pitch, mix mode, mix
+static bool sameSound (const FactoryPreset& p, const SemitonesProcessor::Effective& e)
+{
+    return p.semis == e.semis && p.mixOn == e.mixOn && (! p.mixOn || std::abs (p.mix - e.mix) < 0.5f);
+}
+
+void SemitonesProcessor::writePreset (juce::XmlElement& x) const
+{
+    const auto e = getEffective();
+    x.setAttribute (ParamID::semitones, e.semis);
+    x.setAttribute (ParamID::mixOn, e.mixOn ? 1 : 0);
+    x.setAttribute (ParamID::mix, (double) e.mix);
+}
+
+void SemitonesProcessor::readPreset (const juce::XmlElement& x)
+{
+    const auto e = getEffective();
+    setParam (ParamID::fav, 0.0f);
+    setParam (ParamID::semitones, (float) juce::jlimit (-12, 12, x.getIntAttribute (ParamID::semitones, e.semis)));
+    setParam (ParamID::mixOn, x.getIntAttribute (ParamID::mixOn, e.mixOn ? 1 : 0) != 0 ? 1.0f : 0.0f);
+    setParam (ParamID::mix, juce::jlimit (0.0f, 100.0f, (float) x.getDoubleAttribute (ParamID::mix, e.mix)));
+}
+
+void SemitonesProcessor::folderPresetChosen()
+{
+    if (pFav->load() > 0.5f) exitFavKeeping();       // FAV sound just saved as a preset: it becomes the current sound
+    const auto e = getEffective();
+    folderRef = { "", e.semis, e.mixOn, e.mix };
+}
+
+int SemitonesProcessor::matchingPreset (const Effective& e) const
+{
+    const auto& list = factoryPresets();
+    if (e.fav) return -1;
+    if (currentPreset >= 0 && currentPreset < (int) list.size() && sameSound (list[(size_t) currentPreset], e)) return currentPreset;
+    for (int i = 0; i < (int) list.size(); ++i)
+        if (sameSound (list[(size_t) i], e)) return i;
+    return -1;
+}
+
+void SemitonesProcessor::followPreset()
+{
+    if (onFolder()) return;
+    const int i = matchingPreset (getEffective());
+    if (i >= 0 && (i != currentPreset || i != presets.lastLoaded())) { currentPreset = i; presets.noteFactory (i); }
+}
+
+int SemitonesProcessor::presetIndex() const
+{
+    const auto e = getEffective();
+    if (onFolder()) return ! e.fav && sameSound (folderRef, e) ? NineHandsPresets::userIndex : NineHandsPresets::editedIndex;
+    const int i = matchingPreset (e);
+    return i >= 0 ? i : NineHandsPresets::editedIndex;
+}
+
+juce::String SemitonesProcessor::presetLine() const
+{
+    if (getEffective().fav) return "FAV";
+    return presets.line (presetIndex(), (int) factoryPresets().size(), [] (int i) { return juce::String (factoryPresets()[(size_t) i].name); });
 }
 
 int SemitonesProcessor::getNumPrograms() { return (int) factoryPresets().size(); }
@@ -469,7 +532,10 @@ void SemitonesProcessor::getStateInformation (juce::MemoryBlock& dest)
     extra.setProperty ("favMix", favMix.load(), nullptr);
     extra.setProperty ("preset", currentPreset, nullptr);
     extra.setProperty ("glow", glowPct.load(), nullptr);
-    extra.setProperty ("uiSize", uiSizeIdx.load(), nullptr);
+    presets.store (extra);
+    extra.setProperty ("folderSemis", folderRef.semis, nullptr);
+    extra.setProperty ("folderMixOn", folderRef.mixOn, nullptr);
+    extra.setProperty ("folderMix", folderRef.mix, nullptr);
     for (int i = 0; i < (int) MidiTarget::count; ++i)
     {
         extra.setProperty ("cc" + juce::String (i), midiCC[(size_t) i].load(), nullptr);
@@ -495,9 +561,10 @@ void SemitonesProcessor::setStateInformation (const void* data, int size)
         favSemis.store ((int) extra.getProperty ("favSemis", -2));
         favMixOn.store ((bool) extra.getProperty ("favMixOn", false));
         favMix.store ((float) extra.getProperty ("favMix", 50.0f));
-        currentPreset = (int) extra.getProperty ("preset", 0);
+        currentPreset = juce::jlimit (0, (int) factoryPresets().size() - 1, (int) extra.getProperty ("preset", 0));
+        presets.restore (extra, currentPreset);
+        folderRef = { "", (int) extra.getProperty ("folderSemis", 0), (bool) extra.getProperty ("folderMixOn", false), (float) (double) extra.getProperty ("folderMix", 50.0) };
         glowPct.store (juce::jlimit (25, 100, (int) extra.getProperty ("glow", 100)));
-        uiSizeIdx.store (juce::jlimit (-1, 2, (int) extra.getProperty ("uiSize", -1)));
         for (int i = 0; i < (int) MidiTarget::count; ++i)
         {
             midiCC[(size_t) i].store ((int) extra.getProperty ("cc" + juce::String (i), -1));

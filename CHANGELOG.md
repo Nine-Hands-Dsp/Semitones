@@ -1,5 +1,13 @@
 # Historique des modifications
 
+## 2.4.0 (25 déc. 2026)
+- Barre de presets avec flèches ◀ ▶ à la place de la liste déroulante : entre elles, le nom du preset, ou le réglage pendant qu'il change.
+- Presets dans un dossier : Load User Preset, Save User Preset et Preset Folder (clic sur la barre de presets ou clic droit) enregistrent et chargent autant de presets que voulu dans le dossier choisi, sous-dossiers compris. Un dossier par pédale, ou un seul pour toutes les pédales.
+- Les flèches restent toujours affichées et parcourent les presets d'usine puis ceux du dossier.
+- Le menu des presets s'ouvre centré sur la barre.
+- L'écran des presets n'est plus jamais vide : le nom du preset reste affiché, suivi de « * » dès qu'un réglage a changé.
+- Taille par défaut de la fenêtre : elle est gardée dans tous les cas (projet rouvert, chaîne ou preset rappelé), et les fenêtres déjà ouvertes la suivent.
+
 ## 2.3.0 (25 déc. 2026)
 - Attaques bien plus franches en transposition vers le bas : la note part en même temps que le médiator (palm mute et riffs rapides restent serrés), sans attaque doublée ni écho.
 - Changement de transposition sans clic ni craquement (flèches, FAV, presets, pédale d'expression).
