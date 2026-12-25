@@ -376,7 +376,7 @@ juce::String SemitonesEditor::statusText() const
 {
     const int lt = proc.learnTarget.load();
     if (lt >= 0)
-        return "MIDI LEARN " + juce::String::fromUTF8 ("\xc2\xb7") + " " + SemitonesProcessor::targetName ((MidiTarget) lt);
+        return "MIDI LEARN " + juce::String::fromUTF8 ("\xc2\xb7") + " " + juce::String (SemitonesProcessor::targetName ((MidiTarget) lt)).upToFirstOccurrenceOf (" (", false, false);
     if (learnLineUntil > 0 && nowMs() < learnLineUntil)
         return learnLine;
     if (hover != Hit::none && hover != Hit::background && nowMs() - hoverSince > 900.0 && nowMs() - hoverSince < 4000.0)

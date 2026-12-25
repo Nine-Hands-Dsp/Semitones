@@ -1,5 +1,8 @@
 # Historique des modifications
 
+## 2.4.1 (25 déc. 2026)
+- Message MIDI LEARN du footswitch affiché en entier dans la barre de presets.
+
 ## 2.4.0 (25 déc. 2026)
 - Barre de presets avec flèches ◀ ▶ à la place de la liste déroulante : entre elles, le nom du preset, ou le réglage pendant qu'il change.
 - Presets dans un dossier : Load User Preset, Save User Preset et Preset Folder (clic sur la barre de presets ou clic droit) enregistrent et chargent autant de presets que voulu dans le dossier choisi, sous-dossiers compris. Un dossier par pédale, ou un seul pour toutes les pédales.
