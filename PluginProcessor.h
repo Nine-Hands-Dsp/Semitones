@@ -111,7 +111,7 @@ public:
     juce::String presetLine() const;             // name in the preset bar, never empty
     int presetIndex() const;                     // 0.. factory, NineHandsPresets::userIndex = folder, editedIndex = changed since
     std::atomic<int> pendingProgram { -1 };      // Program Change recu (thread audio), applique par le timer
-    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, le temps de la session
     std::atomic<int> glowPct { 100 };            // light halos (footswitch ring): 25 / 50 / 75 / 100 %
 
     // read-outs for the editor

@@ -219,7 +219,7 @@ SemitonesEditor::SemitonesEditor (SemitonesProcessor& p)
         c->setFixedAspectRatio ((double) defW / (double) defH);
     setSize (defW, defH);
     proc.glowPct.store (NineHandsGlow::percent (JucePlugin_Name));     // Glow intensity : commun a toutes les fenetres
-    // taille de la fenêtre : celle choisie pour elle (enregistrée avec le projet), sinon la taille par défaut
+    // taille de la fenêtre : celle choisie pour elle (le temps de la session), sinon la taille par défaut
     auto step = [] (int i) { return juce::roundToInt (Layout::defaultH * kSizeFactors[i]); };
     sizeKeeper.open (*this, WigaWindowSize::file (JucePlugin_Name), proc.ownSize, { { 60, step (0) }, { 75, step (1) }, { 100, step (2) } },
                      juce::roundToInt (defH * maxF), [this] (int h) { setWindowFactor ((float) h / (float) Layout::defaultH); });
