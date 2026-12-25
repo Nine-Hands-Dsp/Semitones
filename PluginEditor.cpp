@@ -8,7 +8,6 @@ namespace
     // tailles du menu Plugin size (pédale simple : hauteurs 493 / 719 / 958 px, 493 = « 60 % »)
     constexpr int kNumSizes = 3;
     const float kSizeFactors[kNumSizes] = { 1.0f, 719.0f / 493.0f, 958.0f / 493.0f };   // 60 %, 75 %, 100 %
-    const char* const kSizeLabels[kNumSizes] = { "60 %", "75 %", "100 %" };
 
     const juce::Colour kInk     { 0xffd9dadc };
     const juce::Colour kInkDim  { 0xff8d8f94 };
@@ -220,8 +219,10 @@ SemitonesEditor::SemitonesEditor (SemitonesProcessor& p)
         c->setFixedAspectRatio ((double) defW / (double) defH);
     setSize (defW, defH);
     proc.glowPct.store (NineHandsGlow::percent (JucePlugin_Name));     // Glow intensity : commun a toutes les fenetres
-    // taille choisie au menu pour ce projet, sinon celle de « Default size (new windows) »
-    setWindowFactor (kSizeFactors[NineHandsWindow::openIndex (JucePlugin_Name, proc.uiSizeIdx.load(), kNumSizes)]);
+    // taille de la fenêtre : celle choisie pour elle (enregistrée avec le projet), sinon la taille par défaut
+    auto step = [] (int i) { return juce::roundToInt (Layout::defaultH * kSizeFactors[i]); };
+    sizeKeeper.open (*this, WigaWindowSize::file (JucePlugin_Name), proc.ownSize, { { 60, step (0) }, { 75, step (1) }, { 100, step (2) } },
+                     juce::roundToInt (defH * maxF), [this] (int h) { setWindowFactor ((float) h / (float) Layout::defaultH); });
 
     const auto e = proc.getEffective();
     if (e.on) led[0] = 1.0f;
@@ -551,8 +552,7 @@ void SemitonesEditor::timerCallback()
     const double t = nowMs();
     blinkPhase = t / 250.0;          // 4 Hz flashing
     hostLock.track (*this);
-    sizeKeeper.tick (*this, getHeight(), [this] { return juce::roundToInt (Layout::defaultH * kSizeFactors[NineHandsWindow::openIndex (JucePlugin_Name, proc.uiSizeIdx.load(), kNumSizes)]); },
-                     [this] (int h) { setWindowFactor ((float) h / (float) Layout::defaultH); });
+    sizeKeeper.tick();
     if (t - lastGlowReadMs > 3000.0)  // Glow intensity : commun a toutes les fenetres (jamais dans paint)
     {
         lastGlowReadMs = t;
@@ -835,9 +835,7 @@ juce::PopupMenu SemitonesEditor::buildMenu (Hit h)
     m.addSubMenu ("MIDI", midi);
     m.addSeparator();
 
-    int heights[kNumSizes];
-    for (int k = 0; k < kNumSizes; ++k) heights[k] = juce::roundToInt (Layout::defaultH * kSizeFactors[k]);
-    m.addSubMenu ("Plugin Size", NineHandsWindow::sizeMenu (JucePlugin_Name, kNumSizes, kSizeLabels, heights, getHeight()));
+    m.addSubMenu ("Plugin Size", sizeKeeper.menu());
     m.addSubMenu ("Glow Intensity", NineHandsWindow::glowMenu (proc.glowPct.load()));
     return m;
 }
@@ -853,9 +851,7 @@ void SemitonesEditor::showMenu (Hit h)
 void SemitonesEditor::handleMenu (int r)
 {
     if (r <= 0 || r == 9001 || userPresets.handle (r)) return;
-    int inst = proc.uiSizeIdx.load();
-    const int sz = NineHandsWindow::handleSize (r, JucePlugin_Name, kNumSizes, inst);
-    if (sz >= 0) { proc.uiSizeIdx = inst; setWindowFactor (kSizeFactors[sz]); return; }
+    if (sizeKeeper.handle (r)) return;
     if (const int pc = NineHandsWindow::handleGlow (r, JucePlugin_Name)) { proc.glowPct.store (pc); repaint(); say ("Glow  " + juce::String (pc) + " %"); return; }
     const int n = (int) MidiTarget::count;
     if (r == NineHandsWindow::idLatch || r == NineHandsWindow::idMomentary)

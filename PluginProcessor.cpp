@@ -545,13 +545,13 @@ void SemitonesProcessor::getStateInformation (juce::MemoryBlock& dest)
     }
     state.removeChild (state.getChildWithName ("EXTRA"), nullptr);
     state.appendChild (extra, nullptr);
-    if (auto xml = state.createXml())
-        copyXmlToBinary (*xml, dest);
+    if (auto xml = state.createXml()) { ownSize.save (*xml); copyXmlToBinary (*xml, dest); }
 }
 
 void SemitonesProcessor::setStateInformation (const void* data, int size)
 {
     auto xml = getXmlFromBinary (data, size);
+    if (xml != nullptr) ownSize.load (*xml);
     if (xml == nullptr) return;
     auto tree = juce::ValueTree::fromXml (*xml);
     if (! tree.hasType (apvts.state.getType())) return;

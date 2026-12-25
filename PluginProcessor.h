@@ -4,6 +4,7 @@
 #include <atomic>
 #include <array>
 #include "NineHandsPresets.h"
+#include "NineHandsSize.h"
 
 // ============================================================================
 // Semitones (NINE HANDS | DSP)
@@ -110,7 +111,7 @@ public:
     juce::String presetLine() const;             // name in the preset bar, never empty
     int presetIndex() const;                     // 0.. factory, NineHandsPresets::userIndex = folder, editedIndex = changed since
     std::atomic<int> pendingProgram { -1 };      // Program Change recu (thread audio), applique par le timer
-    std::atomic<int> uiSizeIdx { -1 };           // taille choisie au menu de cette instance (0..2), -1 = taille par defaut choisie
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
     std::atomic<int> glowPct { 100 };            // light halos (footswitch ring): 25 / 50 / 75 / 100 %
 
     // read-outs for the editor
