@@ -109,7 +109,7 @@ int main (int argc, char** argv)
     for (auto& c : cases)
     {
         std::vector<float> in ((size_t) len, 0.0f);
-        // re-pick every 500 ms (palm-muted chugs on the second half)
+        // re-pick every 500 ms (palm-muted notes on the second half)
         for (int k = 0; k < 8; ++k)
             for (double f : c.notes)
                 pluck (in, fs, f, (int) (k * 0.5 * fs), (int) (0.5 * fs), 0.25f / (float) c.notes.size() * 2, k < 4 ? 0.5f : 0.3f);

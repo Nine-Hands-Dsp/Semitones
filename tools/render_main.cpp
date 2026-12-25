@@ -201,12 +201,12 @@ int main (int argc, char** argv)
             std::printf ("%s\n", f.getFullPathName().toRawUTF8());
         };
         render ("menu_main", "Semitones", "Pitch shifter  v" JucePlugin_VersionString, NineHandsMenu::icoPedal,
-                { { "MIDI", false, true, false, true }, { "", true }, { "Plugin size", false, true, false, true },
+                { { "MIDI", false, true, false, true }, { "", true }, { "Plugin Size", false, true, false, true },
                   { "Glow", false, true, false, true } }, 2);
         render ("menu_foot", "Footswitch", "MIDI: not assigned", NineHandsMenu::icoSwitch,
                 { { "MIDI Learn: Footswitch (none)", false, false, false, true }, { "Latching switch (CC >= 64 = on)", false, false, true, true },
                   { "Momentary switch (each press toggles)", false, false, false, true }, { "Clear MIDI: Footswitch", false, false, false, false },
-                  { "", true }, { "Plugin size", false, true, false, true }, { "Glow", false, true, false, true } }, 0);
+                  { "", true }, { "Plugin Size", false, true, false, true }, { "Glow", false, true, false, true } }, 0);
         render ("menu_glow", "Glow", "Footswitch ring", NineHandsMenu::icoSettings,
                 { { "Glow 25 %", false, false, false, true }, { "Glow 50 %", false, false, false, true },
                   { "Glow 75 %", false, false, false, true }, { "Glow 100 %", false, false, true, true } }, 1);
@@ -230,6 +230,7 @@ int main (int argc, char** argv)
         if (s.fav) { proc.favSemis.store (s.semis); proc.favMixOn.store (s.mixOn); proc.favMix.store (s.mix); setP (proc, ParamID::fav, 1.0f); }
         e->setPreviewState (s.l, s.r, s.mx, s.fv, s.ft, s.adjust);
         e->settleForSnapshot();
+        if (juce::String (s.file) == "ui_default.png" || juce::String (s.file) == "ui_fav.png") e->hideStatusForSnapshot();   // preset name shown
         auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 4.0f);
         juce::File f = outDir.getChildFile (s.file);
         f.deleteFile();

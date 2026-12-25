@@ -41,7 +41,7 @@ namespace NineHandsWindow
             defSizes.addItem (idDefault + i, names[i], true, i == def);
         }
         sizes.addSeparator();
-        sizes.addSubMenu ("Default size", defSizes);
+        sizes.addSubMenu ("Default Size", defSizes);
         return sizes;
     }
 

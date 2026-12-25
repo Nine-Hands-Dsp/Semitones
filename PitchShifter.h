@@ -1,7 +1,6 @@
 // Semitones (NINE HANDS | DSP) - low latency pitch shifter
 // --------------------------------------------------------------------------
-// Time-domain, pitch-synchronous splicing shifter in the spirit of the
-// "digital capo" pedals: a read head runs through a short history buffer at
+// Time-domain, pitch-synchronous splicing shifter: a read head runs through a short history buffer at
 // the transposition ratio; when it drifts out of its window it is replaced by
 // a new head whose position is chosen so that both read the same phase of the
 // waveform (normalised cross-correlation, coarse search on a decimated copy,
@@ -11,7 +10,7 @@
 // decimated copy, down to ~32 Hz for 7/8-string and bass drop tunings) so the
 // latency stays as small as the pitch allows: a few ms on high notes, around
 // 8 to 12 ms on the lowest strings. A note onset makes the head jump back
-// to the newest audio so attacks stay tight ("chugging" feel).
+// to the newest audio so attacks stay tight.
 // No allocation, lock or system call in process(). JUCE independent.
 #pragma once
 #include <vector>
@@ -94,8 +93,12 @@ public:
         yinD.assign ((size_t) maxLagD + 2, 0.0f);
 
         dMinHard = 3.0;
+        auto tc = [this] (double sec) { return (float) (1.0 - std::exp (-1.0 / (sec * fs))); };
+        cFastAtk = tc (0.00008); cFastRel = tc (0.008); cMid = tc (0.013); cSlow = tc (0.060);
+        glideCoef = 1.0 - std::exp (-1.0 / (0.006 * fs));      // ~20 ms to settle
         reset();
-        setRatio (1.0);
+        aaReady = false;
+        setRatio (1.0, true);
     }
 
     void reset()
@@ -108,18 +111,26 @@ public:
         anaHp.reset();
         w = 0; wd = 0; decPhase = 0; hopCount = 0;
         dA = dMinHard + 0.002 * fs; dB = dA;
-        fading = false; fadePos = 0; fadeLen = 1;
+        fading = false; fadeT = 0; fadeDt = 1; fadeLen = 1; onsetPending = 0; prevMh = 0; envSlowH = 0;
         period = 0.008 * fs; periodTrust = 0; unvoicedSamples = 0;
         envFast = envSlow = envMid = 0; onsetHold = 0; onsetArmed = true; corrAvg = 1.0f;
     }
 
-    void setRatio (double r)
+    /** transposition ratio; immediate = false glides there in ~20 ms (no click while playing) */
+    void setRatio (double r, bool immediate = false)
     {
-        if (std::abs (r - ratio) < 1e-9 && aaReady) return;
-        ratio = r;
+        if (std::abs (r - ratioTarget) < 1e-12 && aaReady) return;
+        ratioTarget = r;
+        if (immediate || ! aaReady) { ratio = r; updateAA (r); }
+    }
+
+    void updateAA (double r)
+    {
         // input anti-alias for upward shifts: the head reads faster than real
         // time, so everything above fs / (2 r) would fold back.
         const double fc = r > 1.0001 ? std::min (0.455 * fs, 0.47 * fs / r) : std::min (0.47 * fs, 21000.0);
+        if (std::abs (fc - aaFc) < 1.0 && aaReady) return;
+        aaFc = fc;
         for (auto& c : aa)
         {
             c[0].setLowpass (fs, fc, 0.5411961);
@@ -140,9 +151,19 @@ public:
     void process (float* const* io, int numCh, int n) noexcept
     {
         numCh = std::min (numCh, chans);
-        const double step = 1.0 - ratio;          // head delay increment per sample
         for (int i = 0; i < n; ++i)
         {
+            // ratio glide (log domain, ~20 ms): no click when the transposition changes while playing
+            if (ratio != ratioTarget)
+            {
+                const double lr = std::log (ratio), lt = std::log (ratioTarget);
+                double nl = lr + (lt - lr) * glideCoef;
+                if (std::abs (lt - nl) < 1.0e-5) nl = lt;
+                ratio = nl == lt ? ratioTarget : std::exp (nl);
+                if (++aaCount >= 32) { aaCount = 0; updateAA (ratio); }
+                if (ratio == ratioTarget) updateAA (ratio);
+            }
+            const double step = 1.0 - ratio;      // head delay increment per sample
             // ---------------------------------------------------- write
             float m = 0.0f;
             const int wi = (int) (w & kMask);
@@ -165,11 +186,29 @@ public:
                 ++wd;
                 if (++hopCount >= kHop) { hopCount = 0; trackPitch(); }
             }
-            // onset detector (fast / slow envelope)
-            const float am = std::abs (mh);
-            envFast += (am - envFast) * (am > envFast ? kFastAtk : kFastRel);
-            envMid += (envFast - envMid) * kMidCoef;
-            envSlow += (am - envSlow) * kSlowCoef;
+            // onset detector, run on every sample (also during a crossfade): the pick attack is
+            // seen on the high-passed slope of the signal, with time constants in seconds
+            {
+                const float hfv = mh - prevMh;
+                prevMh = mh;
+                const float am = std::abs (mh), ah = std::abs (hfv);
+                envFast += (ah - envFast) * (ah > envFast ? cFastAtk : cFastRel);
+                envMid += (envFast - envMid) * cMid;
+                envSlow += (am - envSlow) * cSlow;
+                envSlowH += (ah - envSlowH) * cSlow;
+                if (onsetHold > 0) --onsetHold;
+                if (onsetArmed && onsetHold == 0 && envFast > 2.0f * envMid + 2.0e-5f && envFast > 0.20f * envSlowH)
+                {
+                    onsetPending = (int) (0.006 * fs);
+                    onsetPos = w;
+                    onsetArmed = false;
+                    onsetHold = (int) (0.030 * fs);
+                }
+                else if (! onsetArmed && (envFast < 1.25f * envMid || onsetHold == 0))
+                    onsetArmed = true;
+                if (onsetPending > 0) --onsetPending;
+                if (attackWin > 0) --attackWin;
+            }
             ++w;
 
             // ---------------------------------------------------- read
@@ -182,13 +221,17 @@ public:
             {
                 dB += step;
                 if (dB < dMinHard) dB = dMinHard;
-                const float t = (float) (fadePos + 1) / (float) fadeLen;
+                // a new attack during a crossfade: finish the fade within ~0.8 ms so the attack can jump
+                if (onsetPending > 0 && ratio < 1.0)
+                    fadeDt = std::max (fadeDt, (1.0f - fadeT) / (float) (0.0008 * fs));
+                fadeT = std::min (1.0f, fadeT + fadeDt);
+                const float t = fadeT;
                 const float f = 0.5f - 0.5f * std::cos (3.14159265f * t);
                 const float gB = fadeP >= 0.999f ? f : std::pow (f, fadeP);
                 const float gA = fadeP >= 0.999f ? 1.0f - f : std::pow (1.0f - f, fadeP);
                 for (int c = 0; c < numCh; ++c)
                     outS[c] = gA * outS[c] + gB * read (c, dB);
-                if (++fadePos >= fadeLen)
+                if (fadeT >= 1.0f)
                 {
                     fading = false;
                     dA = dB;
@@ -197,7 +240,6 @@ public:
             for (int c = 0; c < numCh; ++c) io[c][i] = outS[c];
 
             // ---------------------------------------------------- splice logic
-            if (onsetHold > 0) --onsetHold;
             if (! fading && std::abs (step) > 1e-7)
                 checkSplice();
         }
@@ -208,7 +250,14 @@ private:
     static constexpr int kDecSize = 1 << kDecBits;   // decimated history (~680 ms)
     static constexpr int kDecMask = kDecSize - 1;
     static constexpr int kHop = 48;                  // tracker hop (decimated samples, ~4 ms)
-    static constexpr float kFastAtk = 0.25f, kFastRel = 0.0025f, kSlowCoef = 0.00035f, kMidCoef = 0.0016f;
+    // onset envelope coefficients, from time constants (same behaviour at every sample rate)
+    float cFastAtk = 0.25f, cFastRel = 0.0025f, cMid = 0.0016f, cSlow = 0.00035f;
+    float prevMh = 0.0f, envSlowH = 0.0f;
+    int onsetPending = 0, attackWin = 0;
+    int64_t onsetPos = -1000000;
+    double ratioTarget = 1.0, glideCoef = 0.005;
+    int aaCount = 0;
+    float fadeT = 0.0f, fadeDt = 1.0f;
 
     double fs = 48000, fsd = 12000;
     int chans = 2, decim = 4;
@@ -218,13 +267,14 @@ private:
     Biquad decLp[2];
     Biquad anaHp;
     bool aaReady = false;
+    double aaFc = -1.0;
     int64_t w = 0, wd = 0;
     int decPhase = 0, hopCount = 0;
 
     double ratio = 1.0;
     double dA = 100, dB = 100, dMinHard = 3;
     bool fading = false;
-    int fadePos = 0, fadeLen = 1;
+    int fadeLen = 1;
     float fadeP = 1.0f;
 
     // tracker
@@ -341,6 +391,13 @@ private:
         return std::clamp (p, 0.0016 * fs, 0.034 * fs);
     }
 
+    // on an attack the newest audio matters more than a perfect phase match: search one period at most
+    double onsetSpan() const noexcept
+    {
+        const double p = periodTrust > 0.25f ? period * 1.02 : 0.004 * fs;
+        return std::clamp (p, 0.0012 * fs, 0.0045 * fs);
+    }
+
     int fadeSamples() const noexcept
     {
         const double p = periodTrust > 0.25f ? period : 0.008 * fs;
@@ -349,24 +406,30 @@ private:
         else             lx = std::clamp (p / ratio * 0.75, 0.0014 * fs, 0.0060 * fs);
         const double lxPoly = (ratio < 1.0 ? 0.011 : 0.0075) * fs;
         lx += (std::max (lx, lxPoly) - lx) * poly();
+        if (attackWin > 0) lx = std::min (lx, 0.003 * fs);     // just after an attack: short fades, head kept close
         return (int) lx;
     }
 
     void checkSplice() noexcept
     {
         const double span = spanSamples();
-        // onset: jump back to the newest audio so the attack is not delayed.
-        // Hysteresis: re-armed only once the fast envelope has come back
-        // close to the medium one (one trigger per pick).
-        bool onset = false;
-        if (onsetArmed && onsetHold == 0 && envFast > 1.9f * envMid + 3.0e-4f && envFast > 0.25f * envSlow)
+        // attack: the head jumps to the start of the new pick (0.6 ms before it) with a very short
+        // crossfade, so the attack is heard complete and on time
+        const bool onset = onsetPending > 0;
+        if (onset && ratio < 1.0)
         {
-            onset = true;
-            onsetArmed = false;
-            onsetHold = (int) (0.045 * fs);
+            onsetPending = 0;
+            const double age = (double) (w - onsetPos);
+            const double fl = 0.0008 * fs;
+            double target = age + 0.0006 * fs;
+            if (ratio > 1.0) target = std::max (target, dMinHard + 2.0 + 2.0 * fl * (ratio - 1.0));
+            if (ratio < 1.0 ? dA > target + 0.0012 * fs : std::abs (dA - target) > 0.0012 * fs)
+            {
+                attackWin = (int) (0.045 * fs);
+                attackSplice (target, (int) fl);
+                return;
+            }
         }
-        else if (! onsetArmed && envFast < 1.15f * envMid)
-            onsetArmed = true;
         // candidates closer than half a period to the current head are
         // excluded (they would trivially match and re-trigger at once)
         const double excl = 0.5 * span;
@@ -375,19 +438,42 @@ private:
             const double lo = dMinHard + 1.0;
             if (dA >= lo + span)
                 startSplice (lo, std::max (lo + 1.0, std::min (lo + span, dA - excl)), false);
-            else if (onset && dA > lo + 0.0025 * fs)
-                startSplice (lo, std::max (lo + 1.0, std::min (lo + span, dA - 0.0015 * fs)), true);
         }
         else
         {
             const int lx = fadeSamples();
             const double trig = dMinHard + 1.0 + lx * (ratio - 1.0);
             const double lo = trig + lx * (ratio - 1.0) + 1.0;
-            if (dA <= trig)
-                startSplice (std::max (lo, dA + excl), std::max (lo, dA + excl) + span, false);
-            else if (onset && dA > lo + span * 0.5 + 0.002 * fs)
+            if (onset && dA > lo + span * 0.5 + 0.002 * fs)
+            {
+                onsetPending = 0;
                 startSplice (lo, std::max (lo + 1.0, std::min (lo + span, dA - 0.001 * fs)), true);
+                return;
+            }
+            if (dA <= trig)
+            {
+                double a0 = std::max (lo, dA + excl), a1 = a0 + span;
+                // just after an attack, land after it (the pick is not heard twice) when there is room
+                if (attackWin > 0)
+                {
+                    const double maxD = (double) (w - onsetPos) - 0.004 * fs;
+                    if (maxD >= a0 + 1.0) a1 = std::min (a1, maxD);
+                }
+                startSplice (a0, a1, false);
+            }
         }
+    }
+
+    void attackSplice (double newD, int len) noexcept
+    {
+        dB = std::max (newD, dMinHard);
+        fadeLen = std::max (8, len);
+        if (ratio > 1.0)
+            fadeLen = std::max (8, std::min (fadeLen, (int) ((dA - dMinHard) / (ratio - 1.0))));
+        fadeP = 0.5f;                                   // uncorrelated material: constant power
+        fadeT = 0.0f;
+        fadeDt = 1.0f / (float) fadeLen;
+        fading = true;
     }
 
     // normalised cross correlation of two backward windows (decimated)
@@ -487,7 +573,8 @@ private:
             fadeLen = std::max (8, std::min (fadeLen, maxLen));
         }
         dB = newD;
-        fadePos = 0;
+        fadeT = 0.0f;
+        fadeDt = 1.0f / (float) fadeLen;
         fading = true;
         if (! fromOnset) corrAvg += (std::max (0.0f, bestFC) - corrAvg) * 0.3f;
        #ifdef SW_DEBUG

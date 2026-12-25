@@ -37,19 +37,19 @@ const std::vector<FactoryPreset>& SemitonesProcessor::factoryPresets()
         { "B Standard (-5)",                   -5, false, 50.0f },
         { "Bb Standard (-6)",                  -6, false, 50.0f },
         { "Baritone A (-7)",                   -7, false, 50.0f },
-        { "Octave down (-12)",                -12, false, 50.0f },
-        { "Octave doubler (-12)",  -12, true,  50.0f },
-        { "Sub octave (-12)",-12, true,  30.0f },
-        { "Power fifth (-7)",      -7, true,  45.0f },
+        { "Octave Down (-12)",                -12, false, 50.0f },
+        { "Octave Doubler (-12)",  -12, true,  50.0f },
+        { "Sub Octave (-12)",-12, true,  30.0f },
+        { "Power Fifth (-7)",      -7, true,  45.0f },
         { "Capo 1 (+1)",                        1, false, 50.0f },
         { "Capo 2 (+2)",                        2, false, 50.0f },
         { "Capo 3 (+3)",                        3, false, 50.0f },
         { "Capo 5 (+5)",                        5, false, 50.0f },
         { "Capo 7 (+7)",                        7, false, 50.0f },
-        { "Fourth harmony (+5)",       5, true,  40.0f },
-        { "Fifth harmony (+7)",        7, true,  40.0f },
-        { "Octave up (+12)",                   12, false, 50.0f },
-        { "12-string (+12)",        12, true,  30.0f },
+        { "Fourth Harmony (+5)",       5, true,  40.0f },
+        { "Fifth Harmony (+7)",        7, true,  40.0f },
+        { "Octave Up (+12)",                   12, false, 50.0f },
+        { "12-String (+12)",        12, true,  30.0f },
     };
     return list;
 }
@@ -447,13 +447,13 @@ juce::String SemitonesProcessor::targetName (MidiTarget t)
 {
     switch (t)
     {
-        case MidiTarget::footswitch: return "Footswitch (on/bypass)";
+        case MidiTarget::footswitch: return "Footswitch (On / Bypass)";
         case MidiTarget::fav:        return "FAV";
-        case MidiTarget::mixOn:      return "MIX mode";
-        case MidiTarget::up:         return "Right arrow (+1 st)";
-        case MidiTarget::down:       return "Left arrow (-1 st)";
-        case MidiTarget::semitones:  return "Pitch (expression)";
-        case MidiTarget::mix:        return "Mix (expression)";
+        case MidiTarget::mixOn:      return "MIX Mode";
+        case MidiTarget::up:         return "Right Arrow (+1 st)";
+        case MidiTarget::down:       return "Left Arrow (-1 st)";
+        case MidiTarget::semitones:  return "Pitch (Expression)";
+        case MidiTarget::mix:        return "Mix (Expression)";
         default: break;
     }
     return {};

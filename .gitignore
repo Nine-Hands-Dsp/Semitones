@@ -5,3 +5,7 @@ out/
 design/clean_preview.png
 design/background_preview.png
 __pycache__/
+docs/*.pdf
+tools/make_manual.py
+tools/manual_v2.py
+design/source_photo.png

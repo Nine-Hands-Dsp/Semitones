@@ -30,6 +30,16 @@ public:
     NineHandsMenu::MenuLnf* menuLnf = nullptr;
     void showPopup() override;
     void pick (int itemId);
+    /** Status line shown in place of the preset name while a setting moves (empty = preset name). */
+    void setStatus (const juce::String& text, juce::Colour colour, juce::Typeface::Ptr typeface);
+    std::function<void()> onStatusClick;
+    bool showsStatus() const { return status.isNotEmpty(); }
+    void paintOverChildren (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+private:
+    juce::String status;
+    juce::Colour statusColour;
+    juce::Typeface::Ptr statusFace;
 };
 
 class SemitonesEditor : public juce::AudioProcessorEditor,
@@ -54,6 +64,7 @@ public:
     /** Offline rendering helper (tools/render): force a visual state. */
     void setPreviewState (bool leftDown, bool rightDown, bool mixDown, bool favDown, bool footDown, bool adjustMix);
     void settleForSnapshot();
+    void hideStatusForSnapshot() { statusUntil = 0; learnLineUntil = 0; timerCallback(); }
 
 private:
     enum class Hit { none, left, right, mix, fav, foot, display, background };
@@ -119,6 +130,11 @@ private:
     float drawnGlow = -1.0f;
     int drawnPressed = -1;
     juce::String drawnStatus;
+    // preset bar / status line (same slot): the status replaces the preset name ~2.5 s after the last move
+    juce::String statusKey;
+    double statusUntil = 0;
+    int seenPreset = -1;
+    bool statusPrimed = false;
     // MIDI Learn: "<control> = CC n" shown for 2 s in the status line once learned
     juce::String learnLine;
     double learnLineUntil = 0;
